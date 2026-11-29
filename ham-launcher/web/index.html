@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIctory</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="card toprow">
+      <button class="iconbtn" id="btn-settings" title="Settings" data-icon="settings"></button>
+      <button class="iconbtn" id="btn-builds" title="Builds" data-icon="layers"></button>
+      <button class="iconbtn" id="btn-theme" title="Light or dark" data-icon="contrast"></button>
+      <span class="spacer"></span>
+      <button class="iconbtn collapse" id="btn-collapse" title="Collapse sidebar" data-icon="panel"></button>
+    </div>
+
+    <div class="card search-card">
+      <label class="search raised">
+        <svg class="i" data-icon-inline="search"></svg>
+        <input id="search" type="text" placeholder="Search switches and settings" spellcheck="false" autocomplete="off">
+      </label>
+    </div>
+
+    <nav class="card nav" id="nav">
+      <button class="row" data-page="play"><span class="navdot" data-icon="playdot"></span><span class="label">Play</span></button>
+      <button class="row" data-page="builds"><span data-icon="box"></span><span class="label">Builds</span></button>
+      <button class="row" data-page="logs"><span data-icon="file"></span><span class="label">Logs</span></button>
+      <button class="row" data-page="tools"><span data-icon="wrench"></span><span class="label">Tools</span></button>
+    </nav>
+
+    <div class="divider"></div>
+
+    <div class="sections" id="sections">
+      <section class="card section" data-section="recent">
+        <button class="section-head raised"><span>Recent runs</span><span data-icon="chevron"></span></button>
+        <div class="section-body" id="sec-recent"></div>
+      </section>
+      <section class="card section" data-section="profiles">
+        <button class="section-head raised"><span>Profiles</span><span data-icon="chevron"></span></button>
+        <div class="section-body" id="sec-profiles"></div>
+      </section>
+      <section class="card section" data-section="tools">
+        <button class="section-head raised"><span>Tools</span><span data-icon="chevron"></span></button>
+        <div class="section-body" id="sec-tools"></div>
+      </section>
+    </div>
+    <div class="grow"></div>
+
+    <div class="card footer">
+      <span class="pin" data-icon="pin"></span>
+      <div class="who">
+        <div class="title" id="foot-title">ham-up2</div>
+        <div class="sub" id="foot-sub">Series S</div>
+      </div>
+      <button class="iconbtn play" id="btn-play" title="Launch" data-icon="play"></button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="page" id="page"></div>
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+<div id="modal-root"></div>
+<script src="app.js"></script>
+</body>
+</html>

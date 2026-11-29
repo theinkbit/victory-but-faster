@@ -1,0 +1,121 @@
+//! The heaps' records asked for at the title's submit
+//! (`VICTORY_HEAP_SYNC_AT_SUBMIT=1`, off by default).
+//!
+//! Ported from Belobug/VIctory-Belobug-AMD 673be0e and a609a2f (renderer
+//! port 7, its heaps' records part; there under `VICTORY_PORT_JOURNAL` with
+//! the journal in parts, which is not taken here). There the submitting lane
+//! waited 4.5-5.2 ms a frame for the heaps' records, and port 7 took 2.4 ms
+//! off the lane. Here it waited 2.7-5.8 ms a frame (release run 233354).
+//!
+//! A round of the heap-sync thread (`crate::descriptor::sync_heaps`) is asked
+//! for when the title submits (`crate::descriptor::round_after_now`), so it runs while the
+//! submission waits in the line (12-15 submissions a frame are in it when one
+//! is added), and the submitting thread waits for that round, or for a later
+//! one if (a) a wait of its queue that was met in memory went since (the
+//! queue's floor, `queue/behind.rs` `State::floors`) or (b) a step of ours
+//! wrote, or may have written, a heap's title memory while preparing an
+//! earlier submission, or a landing copied the card's writes into one
+//! ([`prep_wrote`]). A submission that waited for flights to land begins a
+//! round of its own after the wait (`crate::host`). A round that is running,
+//! done or made early serves a submission when it began after its mark
+//! (`crate::descriptor` `SyncRounds`, from Vice-Tay aa917f3;
+//! `VICTORY_HEAP_SYNC_SHARE=0`: not).
+//!
+//! Why a submission's records are what they were: a round reads the title's
+//! records as they are when it runs. The records a submission's lists use are
+//! written by the title before its submit call, or, for a part behind a wait
+//! for a memory value or a fence, before that wait is met. A round asked for
+//! at the submit call (or, behind a wait, the first round to begin after the
+//! line saw the wait met) begins after those writes: it sees all of them, as
+//! the round begun at the preparing did. What changes: a record the title
+//! writes for a submission after submitting it is left to a later round (the
+//! console's card could miss it as well).
+
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+/// Whether the switch is on.
+pub(crate) fn on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| crate::switch::on("VICTORY_HEAP_SYNC_AT_SUBMIT"))
+}
+
+thread_local! {
+    /// On the submitting thread: the round of the heaps' records the
+    /// submission being prepared needs (0: none known, a round is asked for
+    /// at the preparing, as without the switch).
+    static MARK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The line is about to do a submission that needs round `mark`.
+pub(crate) fn set_mark(mark: u64) {
+    MARK.set(mark);
+}
+
+/// The round every submission prepared from now on needs at least: one that
+/// began after a step of a submission being prepared wrote, or may have
+/// written, title memory of a heap of descriptors ([`prep_wrote`]).
+static PREP_FLOOR: AtomicU64 = AtomicU64::new(0);
+
+/// A step of the submission being prepared wrote, or may have written, title
+/// memory of a heap of descriptors: every submission prepared after it waits
+/// for a round begun after now.
+pub(crate) fn prep_wrote() {
+    PREP_FLOOR.fetch_max(crate::descriptor::round_mark(), Relaxed);
+    STATS[PREP_WRITES].fetch_add(1, Relaxed);
+}
+
+/// The round the submission about to be prepared needs (its mark, at least
+/// [`PREP_FLOOR`]); 0 if none is known (or the switch is off).
+pub(crate) fn needed() -> u64 {
+    if !on() {
+        return 0;
+    }
+    match MARK.get() {
+        0 => {
+            STATS[NO_MARK].fetch_add(1, Relaxed);
+            0
+        }
+        m => m.max(PREP_FLOOR.load(Relaxed)),
+    }
+}
+
+/// Since the last frame line: rounds asked for at a submit; submissions
+/// that found their round asked earlier; preparings that wrote a heap's
+/// memory (or may have); nanoseconds the submitting thread waited for the
+/// heaps' records, and how many times; preparings with no mark; those whose
+/// round had to be asked for at the preparing.
+pub(crate) static STATS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+pub(crate) const ROUNDS_ASKED: usize = 0;
+pub(crate) const EARLY_ROUNDS: usize = 1;
+const PREP_WRITES: usize = 2;
+const HEAPS_NS: usize = 3;
+const HEAPS: usize = 4;
+const NO_MARK: usize = 5;
+pub(crate) const LATE_ROUNDS: usize = 6;
+
+/// The submitting thread waited `ns` for the heaps' records.
+pub(crate) fn heaps_waited(ns: u64) {
+    STATS[HEAPS_NS].fetch_add(ns, Relaxed);
+    STATS[HEAPS].fetch_add(1, Relaxed);
+}
+
+/// The frame line's, per frame.
+pub(crate) fn line(frames: f64) {
+    let s: [f64; 7] = std::array::from_fn(|i| STATS[i].swap(0, Relaxed) as f64);
+    if !on() {
+        return;
+    }
+    let f = frames.max(1.0);
+    tracing::info!(
+        "the heaps' records asked for at the title's submit, per frame (VICTORY_HEAP_SYNC_AT_SUBMIT=1): the submitting thread \
+         waited {:.2} ms in {:.1} preparings; {:.1} rounds asked for at a submit, {:.1} preparings found theirs asked earlier, \
+         {:.1} asked it at the preparing, {:.1} had no mark; {:.1} preparings wrote a heap's memory",
+        s[HEAPS_NS] / 1e6 / f,
+        s[HEAPS] / f,
+        s[ROUNDS_ASKED] / f,
+        s[EARLY_ROUNDS] / f,
+        s[LATE_ROUNDS] / f,
+        s[NO_MARK] / f,
+        s[PREP_WRITES] / f,
+    );
+}
